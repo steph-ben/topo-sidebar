@@ -2,6 +2,37 @@
 
 Mod Claude Code qui affiche, dans une sidebar à droite du chat, le topo d'un chantier : phases, tâches, état, liens vers le ticket, les MR et les pipelines, et la prochaine action. Chaque phase et chaque tâche se déplie d'un clic, ou d'un chiffre (0 à 6) quand la sidebar a le focus (`Ctrl+X` puis `Tab`).
 
+Exemple de vue, avec la phase 5 et deux de ses tâches dépliées :
+
+```
+Ticket
+↗ #1234 Cache des prévisions
+
+▸ ✅ 0. Conception
+▸ ✅ 1. Stratégie
+▸ ✅ 2. Design
+▸ ✅ 3. Plan
+▸ ✅ 4. Implémentation
+▾ 🔶 5. Vérification
+    Revue faite, recette pas commencée
+  ▸ ✅ Revue de sécurité
+    ⏳ Relecture corrections
+  ▸ ⏸ Test de charge
+  ▾ ✅ Image de branche
+        Testée
+        ↗ MR 42 api (brouillon)
+  ▾ 🔶 Image worker
+        Job manuel à lancer
+        ↗ Pipeline 9876 api
+▸ ⏳ 6. Livraison
+
+Next
+Lancer le job manuel du
+↗ Pipeline 9876 api
+```
+
+États : ✅ fait, 🔶 en cours, ⏳ à faire, ⏸ de côté, ➖ retiré. ▸ se déplie, ▾ se replie, ↗ ouvre le lien.
+
 Le contenu est une démo figée, avec un chantier fictif : modifiez `PHASES` dans `hooks/register.tsx` pour y mettre le vôtre.
 
 ## Installation
