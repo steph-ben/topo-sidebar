@@ -2,7 +2,31 @@
 
 Mod Claude Code qui affiche, dans une sidebar à droite du chat, le topo d'un chantier : phases, tâches, état, liens vers le ticket, les MR et les pipelines, et la prochaine action. Chaque phase et chaque tâche se déplie d'un clic, ou d'un chiffre (0 à 6) quand la sidebar a le focus (`Ctrl+X` puis `Tab`).
 
-Exemple de vue, avec la phase 5 et deux de ses tâches dépliées :
+La sidebar se place à droite du chat :
+
+```
+┌─ Claude Code ─────────────────────────────┬─ Topo #1234 ─────────────────┐
+│                                           │ Ticket                       │
+│ > fais-moi un topo                        │ ↗ #1234 Cache des prévisions │
+│                                           │                              │
+│ ● La phase 5 avance : la revue de         │ ▸ ✅ 0. Conception           │
+│   sécurité est faite, l'image du worker   │ ▸ ✅ 1. Stratégie            │
+│   attend son job manuel.                  │ ▸ ✅ 2. Design               │
+│                                           │ ▸ ✅ 3. Plan                 │
+│                                           │ ▸ ✅ 4. Implémentation       │
+│                                           │ ▾ 🔶 5. Vérification         │
+│                                           │   ▸ ✅ Revue de sécurité     │
+│                                           │     ⏳ Relecture corrections │
+│                                           │   ▾ 🔶 Image worker          │
+│                                           │         ↗ Pipeline 9876 api  │
+│                                           │ ▸ ⏳ 6. Livraison            │
+├───────────────────────────────────────────┤                              │
+│ >                                         │ Next                         │
+│                                           │ ↗ Pipeline 9876 api          │
+└───────────────────────────────────────────┴──────────────────────────────┘
+```
+
+Exemple de vue détaillé, avec la phase 5 et deux de ses tâches dépliées :
 
 ```
 Ticket
