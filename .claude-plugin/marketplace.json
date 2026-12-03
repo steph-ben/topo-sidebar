@@ -1,0 +1,5 @@
+{
+  "name": "topo-sidebar",
+  "owner": { "name": "steph-ben" },
+  "plugins": [{ "name": "topo-sidebar", "source": "./" }]
+}
