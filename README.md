@@ -1,10 +1,34 @@
 # topo-sidebar
 
-Mod Claude Code qui affiche, dans une sidebar à droite du chat, le topo d'un chantier : phases, tâches, état, liens vers le ticket, les MR et les pipelines, et la prochaine action. Chaque phase et chaque tâche se déplie d'un clic, ou d'un chiffre (0 à 6) quand la sidebar a le focus (`Ctrl+X` puis `Tab`).
+Mod Claude Code qui affiche, dans une sidebar à droite du chat, le topo d'un chantier : phases, tâches, état, liens vers le ticket, les MR et les pipelines, et la prochaine action. Chaque phase et chaque tâche se déplie d'un clic ; les sections Branches et Tickets se replient d'un clic sur leur bandeau.
 
 ![Sidebar topo à droite d'une session Claude Code](docs/screenshot.png)
 
-Exemple de vue, avec la phase 5 et deux de ses tâches dépliées :
+La sidebar se place à droite du chat :
+
+```
+┌─ Claude Code ─────────────────────────────┬─ Topo #1234 ─────────────────┐
+│                                           │ Ticket                       │
+│ > fais-moi un topo                        │ ↗ #1234 Cache des prévisions │
+│                                           │                              │
+│ ● La phase 5 avance : la revue de         │ ▸ ✅ 0. Conception           │
+│   sécurité est faite, l'image du worker   │ ▸ ✅ 1. Stratégie            │
+│   attend son job manuel.                  │ ▸ ✅ 2. Design               │
+│                                           │ ▸ ✅ 3. Plan                 │
+│                                           │ ▸ ✅ 4. Implémentation       │
+│                                           │ ▾ 🔶 5. Vérification         │
+│                                           │   ▸ ✅ Revue de sécurité     │
+│                                           │     ⏳ Relecture corrections │
+│                                           │   ▾ 🔶 Image worker          │
+│                                           │         ↗ Pipeline 9876 api  │
+│                                           │ ▸ ⏳ 6. Livraison            │
+├───────────────────────────────────────────┤                              │
+│ >                                         │ Next                         │
+│                                           │ ↗ Pipeline 9876 api          │
+└───────────────────────────────────────────┴──────────────────────────────┘
+```
+
+Exemple de vue détaillé, avec la phase 5 et deux de ses tâches dépliées :
 
 ```
 Ticket
@@ -33,9 +57,11 @@ Lancer le job manuel du
 ↗ Pipeline 9876 api
 ```
 
-États : ✅ fait, 🔶 en cours, ⏳ à faire, ⏸ de côté, ➖ retiré. ▸ se déplie, ▾ se replie, ↗ ouvre le lien.
+États dans le JSON : ✅ fait, 🔶 en cours, ⏳ à faire, ⏸ de côté, ➖ retiré, affichés ● ◉ ○ ◌ ⊘. MR (devant `!N`) : 🔀 ouverte, 📝 brouillon, 🟣 fusionnée, ⛔ fermée, affichés ◆ ◇ ◈ ✕. Tickets : 🆕 🔄 👀 ✅, affichés ○ ◑ ◕ ●. Couleurs : menthe terminé, violet en cours, gris à faire, ambre attend quelqu'un, rose bloqué. ▸ se déplie, ▾ se replie, ↗ ouvre le lien.
 
-Le contenu est une démo figée, avec un chantier fictif : modifiez `PHASES` dans `hooks/register.tsx` pour y mettre le vôtre.
+Le contenu vient de `~/.cache/topo-sidebar/<dossier de la session, / remplacés par ->.json`, relu toutes les 2 secondes. Format : `{ "ticket": {label, href}, "phases": [{id, state, label, details?, links?, children?}], "next": {text, links?}, "branches": [même format que phases], "tickets": [{id, title, href, state?, children?}] }`. Sans fichier, la sidebar le dit. Le mod ajoute ce format au prompt système de chaque session : toute session qui met le topo à jour l'écrit dans le bon fichier et au bon format.
+
+Après le Next, deux sections facultatives, titrées en couleur : `⎇ Branches git` (un élément dépliable par dépôt, comme les phases) et `🎫 Tickets Redmine` (arborescence parent/enfants via `children`).
 
 ## Installation
 
@@ -57,4 +83,4 @@ Dans l'application de bureau, où `/plugin` ne fonctionne pas : cliquez sur + à
 
 ## Utilisation
 
-La sidebar s'ouvre au démarrage si le terminal fait au moins 144 colonnes. Sinon, tapez `/topo`.
+La sidebar ne s'ouvre pas toute seule : tapez `/topo`.
