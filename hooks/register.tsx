@@ -3,7 +3,7 @@ import type { Register } from 'claude-code'
 
 // Sidebar du topo d'un chantier, lu dans ~/.cache/topo-sidebar/<dossier de la session>.json.
 // Le fichier vit hors du projet : ses mises à jour ne s'affichent pas comme des modifications du dépôt.
-// Chaque phase et chaque tâche se déplie d'un clic, ou d'un chiffre (0-6) quand la sidebar a le focus.
+// Chaque phase et chaque tâche se déplie d'un clic.
 const PANE = 'topo'
 const REFRESH_MS = 2000
 
@@ -19,19 +19,33 @@ type Topo = {
   tickets?: Ticket[]
 }
 
-// Phases : pastilles 🟢 fait, 🔵 en cours, ⚪ à faire. Les MR et les tickets gardent l'emoji d'état de leur outil,
-// écrit tel quel dans le JSON (MR 📝 brouillon, 🔀 ouverte, 🟣 fusionnée, ⛔ fermée ; tickets 🆕 🔄 👀 ✅).
-// Bleu (thème) pour les liens ; la ligne en cours est en gras, les lignes faites ou retirées en grisé.
-const ACCENT = 'suggestion'
-const STATES: Record<string, { glyph: string; dim?: boolean }> = {
-  '✅': { glyph: '🟢', dim: true },
-  '🔶': { glyph: '🔵' },
-  '⏳': { glyph: '⚪' },
-  '⏸': { glyph: '⏸️', dim: true },
-  '➖': { glyph: '⚫', dim: true },
-  '🧪': { glyph: '🧪' },
+// Style « timeline + pilules » : phases en frise verticale, sections en pilules sur fond coloré,
+// une palette truecolor courte (Charm). Le JSON garde ses emojis ; le mod les traduit en glyphes fins.
+const PALETTE = { violet: '#7D56F4', pink: '#F25D94', mint: '#04B575', cyan: '#00B4D8', amber: '#E8A33D', grey: '#6C6C6C' }
+
+// Nœud de la frise et des sous-tâches, selon l'état du JSON.
+const NODES: Record<string, { glyph: string; color: string; dim?: boolean }> = {
+  '✅': { glyph: '●', color: PALETTE.mint, dim: true },
+  '🔶': { glyph: '◉', color: PALETTE.violet },
+  '⏳': { glyph: '○', color: PALETTE.grey },
+  '⏸': { glyph: '◌', color: PALETTE.grey, dim: true },
+  '➖': { glyph: '⊘', color: PALETTE.grey, dim: true },
+  '🧪': { glyph: '◇', color: PALETTE.cyan },
 }
-const stateOf = (state?: string) => (state ? STATES[state] ?? { glyph: state } : undefined)
+const nodeOf = (state?: string) => NODES[state ?? ''] ?? { glyph: '○', color: PALETTE.grey }
+
+// Emojis d'état des MR (GitLab) et des tickets (Redmine) écrits dans le texte : traduits en glyphes colorés.
+const INLINE: Record<string, { glyph: string; color: string }> = {
+  '🔀': { glyph: '◆', color: PALETTE.mint },   // MR ouverte
+  '📝': { glyph: '◇', color: PALETTE.grey },   // MR brouillon
+  '🟣': { glyph: '◆', color: PALETTE.violet }, // MR fusionnée
+  '⛔': { glyph: '✕', color: PALETTE.pink },   // MR fermée
+  '🆕': { glyph: '○', color: PALETTE.cyan },   // ticket New
+  '🔄': { glyph: '◑', color: PALETTE.amber },  // ticket en cours
+  '👀': { glyph: '◕', color: PALETTE.violet }, // ticket à vérifier (PO)
+  '✅': { glyph: '●', color: PALETTE.mint },   // ticket résolu
+}
+const INLINE_RE = new RegExp(`(${Object.keys(INLINE).join('|')})`, 'u')
 
 const opened = atom({ plugin: 'topo-sidebar', key: 'opened' } as const, ['5'])
 // Texte brut du fichier : le timer ne réécrit l'atome (et ne redessine) que s'il a changé.
@@ -88,123 +102,140 @@ export const register: Register = on => {
     const open = await read($, opened)
     const toggle = (id: string) =>
       update($, opened, list => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]))
-    const links = (list: Link[] | undefined, indent: string) =>
-      list?.map(link => <Text>{indent}<Link href={link.href}><Text color={ACCENT}>↗ {link.label}</Text></Link></Text>)
 
-    // Une ligne de détail où chaque !MR ou #ticket qui a un lien devient cliquable.
+    // Seule la première phase en cours (🔶) est mise en avant, en violet gras ; les autres 🔶 restent en texte normal.
+    const currentId = topo.phases.find(p => p.state === '🔶')?.id
+
+    // Phases numérotées « N. … » renumérotées à l'affichage dans l'ordre (0, 1, 2…), sans trou.
+    const labels = new Map<string, string>()
+    let n = 0
+    for (const p of topo.phases) {
+      const m = p.label.match(/^\d+\.\s+(.*)$/)
+      if (m) labels.set(p.id, `${n++}. ${m[1]}`)
+    }
+
+    // Pilule : un mot en capitales sur fond coloré, texte blanc.
+    const pill = (label: string, color: string) => (
+      <Text backgroundColor={color} color="#FFFFFF" bold> {label.toUpperCase()} </Text>
+    )
+    // Section : bandeau pilule + trait sur toute la largeur. Repliable d'un clic si `id` est donné.
+    const cols = Math.max(24, (e.props as { bodyColumns?: number }).bodyColumns ?? 40)
+    const section = (label: string, color: string, body: JSX.Element | JSX.Element[], id?: string) => {
+      const closed = id ? open.includes(`closed:${id}`) : false
+      const rule = '─'.repeat(Math.max(2, cols - label.length - 5))
+      const header = (
+        <Text>
+          {pill(label, color)}
+          <Text color={color}> {rule}</Text>
+          {id ? <Text color={PALETTE.grey}> {closed ? '▸' : '▾'}</Text> : null}
+        </Text>
+      )
+      return (
+        <Box flexDirection="column" marginTop={1}>
+          {id ? <Button key={`sec-${id}`} plain onPress={() => toggle(`closed:${id}`)}>{header}</Button> : header}
+          {!closed && <Box flexDirection="column" marginTop={1}>{body}</Box>}
+        </Box>
+      )
+    }
+
+    const links = (list: Link[] | undefined, indent: string) =>
+      list?.map(link => (
+        <Text>{indent}<Link href={link.href}><Text color={PALETTE.cyan}>↗ {link.label}</Text></Link></Text>
+      ))
+
+    // Ligne de détail : !MR et #ticket cliquables, emojis d'état traduits en glyphes colorés.
     const detailLine = (line: string, hrefs: Map<string, string>, indent: string) => (
-      <Text dimColor>
-        {indent}
-        {line.split(NUMBER).map(part => {
+      <Text>
+        <Text color={PALETTE.grey}>{indent}</Text>
+        {line.split(NUMBER).flatMap(part => {
           const href = hrefs.get(part)
-          return href ? <Link href={href}><Text color={ACCENT} dimColor={false}>{part}</Text></Link> : part
+          if (href) return [<Link href={href}><Text color={PALETTE.cyan}>{part}</Text></Link>]
+          return part.split(INLINE_RE).map(bit => {
+            const inline = INLINE[bit]
+            return inline ? <Text color={inline.color}>{inline.glyph}</Text> : <Text dimColor>{bit}</Text>
+          })
         })}
       </Text>
     )
 
-    // Largeur utile de la sidebar, pour tirer les traits jusqu'au bord.
-    const cols = Math.max(24, (e.props as { bodyColumns?: number }).bodyColumns ?? 40)
-    const rule = (used: number) => '─'.repeat(Math.max(2, cols - used))
-
-    // Titre de section : emoji, nom en capitales, trait gris jusqu'au bord.
-    const sectionTitle = (emoji: string, label: string) => (
-      <Box marginTop={1}>
-        <Text bold>{emoji} {label.toUpperCase()} </Text>
-        <Text color="subtle">{rule(label.length + 4)}</Text>
-      </Box>
-    )
-
-    const stateGlyph = (state?: string) => {
-      const st = stateOf(state)
-      return st ? <Text>{st.glyph} </Text> : null
-    }
-
-    // Barre d'avancement des phases, comme la status line : ▰ fait, ▱ reste (les phases retirées ➖ ne comptent pas).
-    const progress = () => {
-      const counted = topo.phases.filter(p => p.state !== '➖')
-      const done = counted.filter(p => p.state === '✅').length
-      const width = Math.min(16, Math.max(6, cols - 20))
-      const full = counted.length ? Math.round((done / counted.length) * width) : 0
+    // Un élément de la frise : nœud coloré, libellé, et à droite ▸ (replié) ou ▾ (déplié).
+    // `guide` est le préfixe des lignes en dessous : la ligne verticale │ de la frise.
+    const row = (item: Item, guide: string, isLast: boolean, isFirst = false): JSX.Element => {
+      const isOpen = open.includes(item.id)
+      const node = nodeOf(item.state)
+      const hrefs = hrefsByNumber(item.links)
+      const inline = new Set(
+        (item.links ?? []).filter(link => item.details?.some(line => line.split(NUMBER).includes(numberOf(link) ?? ''))),
+      )
+      const canOpen = Boolean(item.children?.length || item.details?.length || item.links?.length)
+      // Sous-éléments décalés de 5 colonnes : leur pastille tombe sous le libellé du parent, +2.
+      const below = guide + (isLast ? '     ' : '│    ')
       return (
-        <Text>
-          <Text color="success">{'▰'.repeat(full)}</Text>
-          <Text dimColor>{'▱'.repeat(width - full)}</Text>
-          <Text color="success"> {done}/{counted.length}</Text>
-        </Text>
+        <Box flexDirection="column" key={item.id} marginTop={!guide && !isFirst ? 1 : 0}>
+          <Box flexDirection="row" justifyContent="space-between">
+            <Box flexGrow={1} flexShrink={1}>
+            <Button key={item.id} plain onPress={() => toggle(item.id)}>
+              <Text color={PALETTE.grey}>{guide}</Text>
+              <Text color={node.color}>{node.glyph}</Text>
+              {'  '}
+              <Text bold={item.id === currentId} color={item.id === currentId ? PALETTE.violet : undefined} dimColor={node.dim}>
+                {labels.get(item.id) ?? item.label}
+              </Text>
+            </Button>
+            </Box>
+            <Box flexShrink={0} marginLeft={1}>
+              <Text color={PALETTE.grey}>{canOpen ? (isOpen ? '▾' : '▸') : ' '}</Text>
+            </Box>
+          </Box>
+          {isOpen && item.details?.map(line => detailLine(line, hrefs, below))}
+          {isOpen && links(item.links?.filter(link => !inline.has(link)), below)}
+          {isOpen && item.children?.map((child, i) => row(child, below, i === item.children!.length - 1))}
+        </Box>
       )
     }
+    const timeline = (items: Item[]) => items.map((item, i) => row(item, '', i === items.length - 1, i === 0))
 
-    // Arborescence des tickets : ├─ / └─ devant chaque enfant, │ pour prolonger le parent.
+    // Arbre des tickets : ├─ / └─ devant chaque enfant.
     const ticketRows = (list: Ticket[], prefix: string, isRoot: boolean): JSX.Element[] =>
       list.flatMap((t, i) => {
         const last = i === list.length - 1
         const branch = isRoot ? '' : last ? '└─ ' : '├─ '
         const childPrefix = isRoot ? '' : prefix + (last ? '   ' : '│  ')
+        const inline = INLINE[t.state ?? '']
         return [
           <Text key={t.id}>
-            <Text dimColor>{prefix}{branch}</Text>
-            {t.state ? `${t.state} ` : ''}<Link href={t.href}><Text color={ACCENT}>#{t.id}</Text></Link> {t.title}
+            <Text color={PALETTE.grey}>{prefix}{branch}</Text>
+            {inline ? <Text color={inline.color}>{inline.glyph} </Text> : t.state ? `${t.state} ` : ''}
+            <Link href={t.href}><Text color={PALETTE.cyan}>#{t.id}</Text></Link>
+            <Text> {t.title}</Text>
           </Text>,
           ...ticketRows(t.children ?? [], childPrefix, false),
         ]
       })
 
-    const row = (item: Item, depth: number): JSX.Element => {
-      const isOpen = open.includes(item.id)
-      const hrefs = hrefsByNumber(item.links)
-      const inline = new Set(
-        (item.links ?? []).filter(link => item.details?.some(line => line.split(NUMBER).includes(numberOf(link) ?? ''))),
-      )
-      const canOpen = Boolean(item.details?.length || item.links?.length || item.children?.length)
-      const indent = '  '.repeat(depth)
-      const arrow = canOpen ? (isOpen ? '▾' : '▸') : ' '
-      const current = item.state === '🔶'
-      const done = Boolean(stateOf(item.state)?.dim)
-      const hotkey = depth === 0 && /^\d$/.test(item.id) ? item.id : undefined
-      return (
-        <Box flexDirection="column" key={item.id}>
-          <Button key={item.id} hotkey={hotkey} plain onPress={() => toggle(item.id)}>
-            <Text color="subtle">{indent}{arrow} </Text>{stateGlyph(item.state)}
-            <Text bold={current} dimColor={done}>{item.label}</Text>
-          </Button>
-          {isOpen && item.details?.map(line => detailLine(line, hrefs, `${indent}    `))}
-          {isOpen && links(item.links?.filter(link => !inline.has(link)), `${indent}    `)}
-          {isOpen && item.children?.map(child => row(child, depth + 1))}
-        </Box>
-      )
-    }
+    const counted = topo.phases.filter(p => p.state !== '➖')
+    const done = counted.filter(p => p.state === '✅').length
 
     return (
       <Box flexDirection="column">
-        {topo.ticket && (
-          <Box flexDirection="column" marginBottom={1}>
-            <Text>
-              <Text bold>📋 </Text>
+        <Box flexDirection="column" marginBottom={1}>
+          <Text>
+            {pill('Topo', PALETTE.violet)}
+            <Text color={PALETTE.grey}>  {done}/{counted.length} phases</Text>
+          </Text>
+          {topo.ticket && (
+            <Box marginTop={1}>
               <Link href={topo.ticket.href}><Text bold>{topo.ticket.label}</Text></Link>
-            </Text>
-            <Text>   {progress()}</Text>
-          </Box>
-        )}
-        {topo.phases.map(phase => row(phase, 0))}
-        {topo.next && (
-          <Box flexDirection="column">
-            {sectionTitle('🎯', 'Next')}
-            <Text>{topo.next.text}</Text>
-            {links(topo.next.links, '')}
-          </Box>
-        )}
-        {topo.branches?.length ? (
-          <Box flexDirection="column">
-            {sectionTitle('🌿', 'Branches')}
-            {topo.branches.map(item => row(item, 0))}
-          </Box>
-        ) : null}
-        {topo.tickets?.length ? (
-          <Box flexDirection="column">
-            {sectionTitle('🎫', 'Tickets')}
-            {ticketRows(topo.tickets, '', true)}
-          </Box>
-        ) : null}
+            </Box>
+          )}
+        </Box>
+        {timeline(topo.phases)}
+        {topo.next && section('Next', PALETTE.pink, [
+          <Text>{topo.next.text}</Text>,
+          ...(links(topo.next.links, '') ?? []),
+        ])}
+        {topo.branches?.length ? section('Branches', PALETTE.mint, timeline(topo.branches), 'branches') : null}
+        {topo.tickets?.length ? section('Tickets', PALETTE.cyan, ticketRows(topo.tickets, '', true), 'tickets') : null}
       </Box>
     )
   })
