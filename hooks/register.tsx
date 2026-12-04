@@ -35,14 +35,15 @@ const NODES: Record<string, { glyph: string; color: string; dim?: boolean }> = {
 const nodeOf = (state?: string) => NODES[state ?? ''] ?? { glyph: '○', color: PALETTE.grey }
 
 // Emojis d'état des MR (GitLab) et des tickets (Redmine) écrits dans le texte : traduits en glyphes colorés.
+// Un seul code couleur partout : menthe terminé, violet en cours, gris à faire, ambre attend quelqu'un, rose bloqué.
 const INLINE: Record<string, { glyph: string; color: string }> = {
-  '🔀': { glyph: '◆', color: PALETTE.mint },   // MR ouverte
+  '🔀': { glyph: '◆', color: PALETTE.violet }, // MR ouverte = en cours
   '📝': { glyph: '◇', color: PALETTE.grey },   // MR brouillon
-  '🟣': { glyph: '◆', color: PALETTE.violet }, // MR fusionnée
+  '🟣': { glyph: '◈', color: PALETTE.mint },   // MR fusionnée = terminée
   '⛔': { glyph: '✕', color: PALETTE.pink },   // MR fermée
-  '🆕': { glyph: '○', color: PALETTE.cyan },   // ticket New
-  '🔄': { glyph: '◑', color: PALETTE.amber },  // ticket en cours
-  '👀': { glyph: '◕', color: PALETTE.violet }, // ticket à vérifier (PO)
+  '🆕': { glyph: '○', color: PALETTE.grey },   // ticket New = à faire
+  '🔄': { glyph: '◑', color: PALETTE.violet }, // ticket en cours
+  '👀': { glyph: '◕', color: PALETTE.amber },  // ticket à vérifier = attend le PO
   '✅': { glyph: '●', color: PALETTE.mint },   // ticket résolu
 }
 const INLINE_RE = new RegExp(`(${Object.keys(INLINE).join('|')})`, 'u')
