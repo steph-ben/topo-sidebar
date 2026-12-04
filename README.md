@@ -2,6 +2,8 @@
 
 Mod Claude Code qui affiche, dans une sidebar à droite du chat, le topo d'un chantier : phases, tâches, état, liens vers le ticket, les MR et les pipelines, et la prochaine action. Chaque phase et chaque tâche se déplie d'un clic ; les sections Branches et Tickets se replient d'un clic sur leur bandeau.
 
+![Sidebar topo à droite d'une session Claude Code](docs/screenshot.png)
+
 La sidebar se place à droite du chat :
 
 ```
