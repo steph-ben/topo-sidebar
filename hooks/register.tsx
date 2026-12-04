@@ -66,6 +66,16 @@ const hrefsByNumber = (list: Link[] | undefined) =>
 
 let topoFile = 'le fichier du topo'
 
+// Consigne ajoutée au prompt système de chaque session : où écrire le topo et dans quel format.
+// C'est la seule source du format : toutes les sessions qui mettent le topo à jour la lisent.
+const formatRules = (path: string) => `# Sidebar /topo (mod topo-sidebar)
+Le topo de ce dossier est lu dans ${path}, relu toutes les 2 s. Quand tu fais ou mets à jour un topo, écris ce fichier (jq ou python dans une commande Bash), sans le montrer ni le citer dans tes comptes rendus. Respecte ce format, sinon l'affichage casse :
+- Racine : { ticket: {label, href}, phases: [Item], next: {text, links?}, branches: [Item], tickets: [Ticket] }.
+- Item = { id, state, label, details?: [texte], links?: [{label, href}], children?: [Item] }. state : ✅ fait, 🔶 en cours, ⏳ à faire, ⏸ de côté, ➖ retiré. Jamais d'emoji dans un label.
+- branches : un Item par dépôt, label court (« metserv : pile 1/7 → 7/7, 4/7 fusionnées »). Jamais un enfant par MR. Une ligne de details par MR : « main ← 🔀 !420 1/7 sujet (#59909) : CI KO » ; une MR empilée sur la précédente : « ↳ 🔀 !421 … », indentée de 2 espaces par niveau. Devant chaque !N, l'état lu dans GitLab : 📝 brouillon, 🔀 ouverte, 🟣 fusionnée, ⛔ fermée. Pas de ligne de légende.
+- Liens : chaque !N et #N cité dans les details a une entrée dans links de son Item, libellé = le numéro seul (« !420 », « #59909 ») ; il devient cliquable dans la ligne. Les autres liens (job KO…) ont un libellé libre et s'affichent dessous.
+- tickets : Ticket = { id, title, href, state, children?: [Ticket] }, en arbre parent/enfants comme dans l'outil de tickets. state = statut : 🆕 nouveau, 🔄 en cours, 👀 à vérifier, ✅ résolu ou fermé.`
+
 function parse(text: string): Topo | string {
   if (!text) return `Pas de topo : écris ${topoFile}`
   try {
@@ -88,6 +98,12 @@ export const register: Register = on => {
     await reload()
     $.clock.every(REFRESH_MS, reload)
     return next(e)
+  })
+
+  on('prompt.compose', async ($, e, next) => {
+    const { sections } = await next(e)
+    if (!topoFile.startsWith('/')) topoFile = await topoPath($)
+    return { sections: [...sections, { id: 'topo-sidebar:format', text: formatRules(topoFile), scope: 'session' as const }] }
   })
 
   on('command.run', { command: 'topo' }, async $ => {

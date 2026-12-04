@@ -57,7 +57,7 @@ Lancer le job manuel du
 
 États dans le JSON : ✅ fait, 🔶 en cours, ⏳ à faire, ⏸ de côté, ➖ retiré, affichés ● ◉ ○ ◌ ⊘. MR (devant `!N`) : 🔀 ouverte, 📝 brouillon, 🟣 fusionnée, ⛔ fermée, affichés ◆ ◇ ◈ ✕. Tickets : 🆕 🔄 👀 ✅, affichés ○ ◑ ◕ ●. Couleurs : menthe terminé, violet en cours, gris à faire, ambre attend quelqu'un, rose bloqué. ▸ se déplie, ▾ se replie, ↗ ouvre le lien.
 
-Le contenu vient de `~/.cache/topo-sidebar/<dossier de la session, / remplacés par ->.json`, relu toutes les 2 secondes. Format : `{ "ticket": {label, href}, "phases": [{id, state, label, details?, links?, children?}], "next": {text, links?}, "branches": [même format que phases], "tickets": [{id, title, href, state?, children?}] }`. Sans fichier, la sidebar le dit.
+Le contenu vient de `~/.cache/topo-sidebar/<dossier de la session, / remplacés par ->.json`, relu toutes les 2 secondes. Format : `{ "ticket": {label, href}, "phases": [{id, state, label, details?, links?, children?}], "next": {text, links?}, "branches": [même format que phases], "tickets": [{id, title, href, state?, children?}] }`. Sans fichier, la sidebar le dit. Le mod ajoute ce format au prompt système de chaque session : toute session qui met le topo à jour l'écrit dans le bon fichier et au bon format.
 
 Après le Next, deux sections facultatives, titrées en couleur : `⎇ Branches git` (un élément dépliable par dépôt, comme les phases) et `🎫 Tickets Redmine` (arborescence parent/enfants via `children`).
 
