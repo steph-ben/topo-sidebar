@@ -57,7 +57,9 @@ Lancer le job manuel du
 
 États : ✅ fait, 🔶 en cours, ⏳ à faire, ⏸ de côté, ➖ retiré. ▸ se déplie, ▾ se replie, ↗ ouvre le lien.
 
-Le contenu est une démo figée, avec un chantier fictif : modifiez `PHASES` dans `hooks/register.tsx` pour y mettre le vôtre.
+Le contenu vient de `~/.cache/topo-sidebar/<dossier de la session, / remplacés par ->.json`, relu toutes les 2 secondes. Format : `{ "ticket": {label, href}, "phases": [{id, state, label, details?, links?, children?}], "next": {text, links?}, "branches": [même format que phases], "tickets": [{id, title, href, state?, children?}] }`. Sans fichier, la sidebar le dit.
+
+Après le Next, deux sections facultatives, titrées en couleur : `⎇ Branches git` (un élément dépliable par dépôt, comme les phases) et `🎫 Tickets Redmine` (arborescence parent/enfants via `children`).
 
 ## Installation
 
@@ -79,4 +81,4 @@ Dans l'application de bureau, où `/plugin` ne fonctionne pas : cliquez sur + à
 
 ## Utilisation
 
-La sidebar s'ouvre au démarrage si le terminal fait au moins 144 colonnes. Sinon, tapez `/topo`.
+La sidebar ne s'ouvre pas toute seule : tapez `/topo`.
