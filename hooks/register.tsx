@@ -1,8 +1,9 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface as Env, Register } from 'claude-code'
 
-// Sidebar du topo d'un chantier, lu dans ~/.cache/topo-sidebar/<dossier de la session>.json.
-// Le fichier vit hors du projet : ses mises à jour ne s'affichent pas comme des modifications du dépôt.
+// Sidebar du topo d'un chantier. Un topo par ticket, dans ~/.cache/topo-sidebar/topos/<nom>.json ;
+// chaque session affiche le sien, nommé dans ~/.cache/topo-sidebar/sessions/<id de la session>.
+// Les fichiers vivent hors du projet : leurs mises à jour ne s'affichent pas comme des modifications du dépôt.
 // Chaque phase et chaque tâche se déplie d'un clic.
 const PANE = 'topo'
 const REFRESH_MS = 2000
@@ -51,11 +52,48 @@ const INLINE_RE = new RegExp(`(${Object.keys(INLINE).join('|')})`, 'u')
 const opened = atom({ plugin: 'topo-sidebar', key: 'opened' } as const, ['5'])
 // Texte brut du fichier : le timer ne réécrit l'atome (et ne redessine) que s'il a changé.
 const source = atom({ plugin: 'topo-sidebar', key: 'source' } as const, '')
+// Nom du topo de la session (« 59909 »), vide tant qu'aucun n'est choisi.
+const current = atom({ plugin: 'topo-sidebar', key: 'current' } as const, '')
 
-// /home/a/projet -> ~/.cache/topo-sidebar/-home-a-projet.json
-async function topoPath($: { session: { cwd(): Promise<string> }; process: { run(argv: readonly string[]): Promise<{ stdout: string }> } }) {
-  const home = (await $.process.run(['printenv', 'HOME'])).stdout.trim()
-  return `${home}/.cache/topo-sidebar/${(await $.session.cwd()).replaceAll('/', '-')}.json`
+let cacheDir = ''
+const toposDir = () => `${cacheDir}/topos`
+const topoPath = (name: string) => `${toposDir()}/${name}.json`
+const pointerPath = (sessionId: string) => `${cacheDir}/sessions/${sessionId}`
+
+async function initCacheDir($: Env) {
+  if (!cacheDir) cacheDir = `${(await $.process.run(['printenv', 'HOME'])).stdout.trim()}/.cache/topo-sidebar`
+}
+
+// Topo de la session. Un /clear donne un nouvel id de session : il garde alors le topo d'avant.
+let lastName = ''
+async function sessionTopo($: Env) {
+  const pointer = pointerPath(await $.session.id())
+  const name = (await $.fs.read(pointer).catch(() => '')).trim()
+  if (name) return (lastName = name)
+  if (lastName) await $.fs.write(pointer, lastName)
+  return lastName
+}
+
+async function chooseTopo($: Env, name: string) {
+  await $.fs.write(pointerPath(await $.session.id()), name)
+  lastName = name
+}
+
+// Liste des topos, le plus récent d'abord : « 07/12 15:21 | 59909 | #59909 … | Next : … ».
+async function listTopos($: Env, mine: string) {
+  const entries = (await $.fs.list(toposDir()).catch(() => []))
+    .filter(entry => entry.name.endsWith('.json'))
+    .sort((a, b) => b.mtimeMs - a.mtimeMs)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const lines = await Promise.all(entries.map(async entry => {
+    const name = entry.name.slice(0, -'.json'.length)
+    const date = new Date(entry.mtimeMs)
+    const when = `${pad(date.getDate())}/${pad(date.getMonth() + 1)} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+    const topo = parse(await $.fs.read(topoPath(name)).catch(() => ''), name)
+    const label = typeof topo === 'string' ? topo : `${topo.ticket?.label ?? topo.title ?? ''} | Next : ${topo.next?.text ?? ''}`
+    return `${when} | ${name}${name === mine ? ' (cette session)' : ''} | ${label}`
+  }))
+  return lines.length ? lines.join('\n') : `Aucun topo dans ${toposDir()}`
 }
 
 // Numéro de MR (!420) ou de ticket (#59909) en tête du libellé d'un lien.
@@ -64,56 +102,67 @@ const numberOf = (link: Link) => link.label.match(NUMBER)?.[1]
 const hrefsByNumber = (list: Link[] | undefined) =>
   new Map((list ?? []).flatMap(link => (numberOf(link) ? [[numberOf(link)!, link.href] as const] : [])))
 
-let topoFile = 'le fichier du topo'
-
 // Consigne ajoutée au prompt système de chaque session : où écrire le topo et dans quel format.
 // C'est la seule source du format : toutes les sessions qui mettent le topo à jour la lisent.
-const formatRules = (path: string) => `# Sidebar /topo (mod topo-sidebar)
-Le topo de ce dossier est lu dans ${path}, relu toutes les 2 s. Quand tu fais ou mets à jour un topo, écris ce fichier (jq ou python dans une commande Bash), sans le montrer ni le citer dans tes comptes rendus. Respecte ce format, sinon l'affichage casse :
+const formatRules = (pointer: string) => `# Sidebar /topo (mod topo-sidebar)
+Un topo par ticket : ${toposDir()}/<nom>.json, <nom> = numéro du ticket (« 59909 »). Le fichier ${pointer} contient le nom du topo de cette session (vide ou absent : aucun). Lis-le avant de mettre le topo à jour ; pour un nouveau chantier, écris ${toposDir()}/<nom>.json puis <nom> dans ${pointer}. L'utilisateur change de topo avec « /topo <nom> » et les liste avec « /topo ». La sidebar relit ces fichiers toutes les 2 s. Écris-les avec jq ou python dans une commande Bash, sans les montrer ni les citer dans tes comptes rendus. Respecte ce format, sinon l'affichage casse :
 - Racine : { ticket: {label, href}, phases: [Item], next: {text, links?}, branches: [Item], tickets: [Ticket] }.
 - Item = { id, state, label, details?: [texte], links?: [{label, href}], children?: [Item] }. state : ✅ fait, 🔶 en cours, ⏳ à faire, ⏸ de côté, ➖ retiré. Jamais d'emoji dans un label.
 - branches : un Item par dépôt, label court (« metserv : pile 1/7 → 7/7, 4/7 fusionnées »). Jamais un enfant par MR. Une ligne de details par MR : « main ← 🔀 !420 1/7 sujet (#59909) : CI KO » ; une MR empilée sur la précédente : « ↳ 🔀 !421 … », indentée de 2 espaces par niveau. Devant chaque !N, l'état lu dans GitLab : 📝 brouillon, 🔀 ouverte, 🟣 fusionnée, ⛔ fermée. Pas de ligne de légende.
 - Liens : chaque !N et #N cité dans les details a une entrée dans links de son Item, libellé = le numéro seul (« !420 », « #59909 ») ; il devient cliquable dans la ligne. Les autres liens (job KO…) ont un libellé libre et s'affichent dessous.
 - tickets : Ticket = { id, title, href, state, children?: [Ticket] }, en arbre parent/enfants comme dans l'outil de tickets. state = statut : 🆕 nouveau, 🔄 en cours, 👀 à vérifier, ✅ résolu ou fermé.`
 
-function parse(text: string): Topo | string {
-  if (!text) return `Pas de topo : écris ${topoFile}`
+function parse(text: string, name: string): Topo | string {
+  if (!name) return 'Pas de topo pour cette session : « /topo » les liste, « /topo <nom> » en choisit un.'
+  if (!text) return `Pas de topo ${name} : écris ${topoPath(name)}`
   try {
     const topo = JSON.parse(text) as Topo
-    return Array.isArray(topo.phases) ? topo : `${topoFile} : clé "phases" absente`
+    return Array.isArray(topo.phases) ? topo : `${topoPath(name)} : clé "phases" absente`
   } catch (err) {
-    return `${topoFile} illisible : ${String(err)}`
+    return `${topoPath(name)} illisible : ${String(err)}`
   }
+}
+
+// Relit le topo de la session ; ne réécrit les atomes (et ne redessine) que s'ils ont changé.
+async function reload($: Env) {
+  const name = await sessionTopo($)
+  const text = name ? await $.fs.read(topoPath(name)).catch(() => '') : ''
+  if (name !== (await read($, current))) await update($, current, () => name)
+  if (text !== (await read($, source))) await update($, source, () => text)
 }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'topo', description: 'Ouvre la sidebar du topo' })
-    topoFile = await topoPath($)
-    const path = topoFile
-    const reload = async () => {
-      const text = await $.fs.read(path).catch(() => '')
-      if (text !== (await read($, source))) await update($, source, () => text)
-    }
-    await reload()
-    $.clock.every(REFRESH_MS, reload)
+    await $.command.register({ name: 'topo', description: 'Liste les topos et ouvre la sidebar ; /topo <nom> choisit celui de la session' })
+    await initCacheDir($)
+    await reload($)
+    $.clock.every(REFRESH_MS, () => reload($))
     return next(e)
   })
 
   on('prompt.compose', async ($, e, next) => {
     const { sections } = await next(e)
-    if (!topoFile.startsWith('/')) topoFile = await topoPath($)
-    return { sections: [...sections, { id: 'topo-sidebar:format', text: formatRules(topoFile), scope: 'session' as const }] }
+    await initCacheDir($)
+    const text = formatRules(pointerPath(await $.session.id()))
+    return { sections: [...sections, { id: 'topo-sidebar:format', text, scope: 'session' as const }] }
   })
 
-  on('command.run', { command: 'topo' }, async $ => {
+  on('command.run', { command: 'topo' }, async ($, e) => {
+    const name = e.args.trim()
+    if (name && (!/^[\w-]+$/.test(name) || !(await $.fs.exists(topoPath(name))))) {
+      return { text: `Pas de topo « ${name} ». Topos disponibles :\n${await listTopos($, await read($, current))}` }
+    }
+    if (name) {
+      await chooseTopo($, name)
+      await reload($)
+    }
     await $.ui.open({ id: PANE, title: 'Topo' })
-    return { text: 'Sidebar topo ouverte.' }
+    return { text: await listTopos($, await read($, current)) }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Button, Link, Text } = $.ui.resolve(e)
-    const topo = parse(await read($, source))
+    const topo = parse(await read($, source), await read($, current))
     if (typeof topo === 'string') return <Text dimColor>{topo}</Text>
 
     const open = await read($, opened)
