@@ -59,7 +59,7 @@ Lancer le job manuel du
 
 États dans le JSON : ✅ fait, 🔶 en cours, ⏳ à faire, ⏸ de côté, ➖ retiré, affichés ● ◉ ○ ◌ ⊘. MR (devant `!N`) : 🔀 ouverte, 📝 brouillon, 🟣 fusionnée, ⛔ fermée, affichés ◆ ◇ ◈ ✕. Tickets : 🆕 🔄 👀 ✅, affichés ○ ◑ ◕ ●. Couleurs : menthe terminé, violet en cours, gris à faire, ambre attend quelqu'un, rose bloqué. ▸ se déplie, ▾ se replie, ↗ ouvre le lien.
 
-Le contenu vient de `~/.cache/topo-sidebar/<dossier de la session, / remplacés par ->.json`, relu toutes les 2 secondes. Format : `{ "ticket": {label, href}, "phases": [{id, state, label, details?, links?, children?}], "next": {text, links?}, "branches": [même format que phases], "tickets": [{id, title, href, state?, children?}] }`. Sans fichier, la sidebar le dit. Le mod ajoute ce format au prompt système de chaque session : toute session qui met le topo à jour l'écrit dans le bon fichier et au bon format.
+Il y a un topo par ticket, dans `~/.cache/topo-sidebar/topos/<nom>.json`. Chaque session affiche le sien, même si plusieurs sessions tournent dans le même dossier : son nom est écrit dans `~/.cache/topo-sidebar/sessions/<id de la session>`. Deux sessions sur le même ticket voient le même topo. Un `/clear` garde le topo de la session, un `/resume` retrouve celui de la session reprise. Les fichiers sont relus toutes les 2 secondes. Format : `{ "ticket": {label, href}, "phases": [{id, state, label, details?, links?, children?}], "next": {text, links?}, "branches": [même format que phases], "tickets": [{id, title, href, state?, children?}] }`. Sans topo, la sidebar le dit. Le mod ajoute ce format au prompt système de chaque session : toute session qui met son topo à jour l'écrit dans le bon fichier et au bon format.
 
 Après le Next, deux sections facultatives, titrées en couleur : `⎇ Branches git` (un élément dépliable par dépôt, comme les phases) et `🎫 Tickets Redmine` (arborescence parent/enfants via `children`).
 
@@ -83,4 +83,4 @@ Dans l'application de bureau, où `/plugin` ne fonctionne pas : cliquez sur + à
 
 ## Utilisation
 
-La sidebar ne s'ouvre pas toute seule : tapez `/topo`.
+La sidebar ne s'ouvre pas toute seule : tapez `/topo`. La commande liste aussi les topos, le plus récent d'abord. `/topo 59909` affiche ce topo dans la session courante.

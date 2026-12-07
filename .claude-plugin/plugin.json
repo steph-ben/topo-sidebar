@@ -1,6 +1,6 @@
 {
   "name": "topo-sidebar",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Sidebar Claude Code : topo d'un chantier en phases dépliables, tâches, liens et Next",
   "author": { "name": "steph-ben" },
   "license": "MIT",
